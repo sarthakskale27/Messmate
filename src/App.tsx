@@ -21,28 +21,6 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { useAuth } from './context/AuthContext';
 import { Navigate } from 'react-router-dom';
 
-function RootRoute() {
-  const { isAuthenticated, user, isLoading } = useAuth();
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-emerald-500 flex items-center justify-center animate-pulse">
-            <span className="text-black font-black text-lg">M</span>
-          </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Loading MessMate...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (isAuthenticated && user) {
-    return <Navigate to={user.role === 'admin' ? '/admin-dashboard' : '/student-dashboard'} replace />;
-  }
-  return <LoginPage />;
-}
-
 export default function App() {
   return (
     <ThemeProvider>
@@ -53,8 +31,7 @@ export default function App() {
               <Navbar />
               <div className="flex-1">
                 <Routes>
-                  <Route path="/" element={<RootRoute />} />
-                  <Route path="/overview" element={<LandingPage />} />
+                  <Route path="/" element={<LandingPage />} />
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/register" element={<RegisterPage />} />
 

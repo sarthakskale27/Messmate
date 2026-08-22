@@ -63,24 +63,36 @@ export const LoginPage: React.FC = () => {
           </p>
         </div>
 
-        {/* Quick Demo Login Card */}
+        {/* Quick Demo Login Cards */}
         <div className="space-y-2 pt-2">
           <p className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider text-center">
-            Instant Demo Sign-in (1-Click)
+            Instant Demo Sign-in (Select Portal)
           </p>
-          <button
-            type="button"
-            onClick={() => handleDemoLogin('student@messmate.com')}
-            className="w-full p-3.5 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/80 border border-emerald-200 dark:border-emerald-800 rounded-2xl text-left transition-all group flex items-center justify-between"
-          >
-            <div className="flex items-center gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-300">
-              <GraduationCap className="w-4 h-4 text-emerald-600" />
-              <span>Student Demo Sign-In</span>
-            </div>
-            <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 rounded-full">
-              Student Portal
-            </span>
-          </button>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => handleDemoLogin('student@messmate.com')}
+              className="p-3 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/80 border border-emerald-200 dark:border-emerald-800 rounded-2xl text-left transition-all group"
+            >
+              <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                <GraduationCap className="w-4 h-4 text-emerald-600" />
+                <span>Student Demo</span>
+              </div>
+              <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">Resident Portal</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleDemoLogin('admin@messmate.com')}
+              className="p-3 bg-purple-50 dark:bg-purple-950/60 hover:bg-purple-100 dark:hover:bg-purple-900/80 border border-purple-200 dark:border-purple-800 rounded-2xl text-left transition-all group"
+            >
+              <div className="flex items-center gap-1.5 text-xs font-bold text-purple-800 dark:text-purple-300">
+                <ShieldCheck className="w-4 h-4 text-purple-600" />
+                <span>Admin Console</span>
+              </div>
+              <p className="text-[10px] text-purple-600 dark:text-purple-400 mt-1">Warden Panel</p>
+            </button>
+          </div>
         </div>
 
         {/* Divider */}
