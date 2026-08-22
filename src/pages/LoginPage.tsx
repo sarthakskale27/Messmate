@@ -63,36 +63,24 @@ export const LoginPage: React.FC = () => {
           </p>
         </div>
 
-        {/* Quick Demo Login Cards */}
+        {/* Quick Demo Login Card */}
         <div className="space-y-2 pt-2">
           <p className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider text-center">
             Instant Demo Sign-in (1-Click)
           </p>
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => handleDemoLogin('student@messmate.com')}
-              className="p-3 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/80 border border-emerald-200 dark:border-emerald-800 rounded-2xl text-left transition-all group"
-            >
-              <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                <GraduationCap className="w-4 h-4 text-emerald-600" />
-                Student Demo
-              </div>
-              <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">Aarav Sharma</p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleDemoLogin('admin@messmate.com')}
-              className="p-3 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 rounded-2xl text-left transition-all group"
-            >
-              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                Admin Demo
-              </div>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Dr. Ramesh Verma</p>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => handleDemoLogin('student@messmate.com')}
+            className="w-full p-3.5 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/80 border border-emerald-200 dark:border-emerald-800 rounded-2xl text-left transition-all group flex items-center justify-between"
+          >
+            <div className="flex items-center gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-300">
+              <GraduationCap className="w-4 h-4 text-emerald-600" />
+              <span>Student Demo Sign-In</span>
+            </div>
+            <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 rounded-full">
+              Student Portal
+            </span>
+          </button>
         </div>
 
         {/* Divider */}

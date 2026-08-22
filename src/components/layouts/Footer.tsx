@@ -33,7 +33,7 @@ export const Footer: React.FC = () => {
             <ul className="space-y-2.5 text-xs font-semibold">
               <li><Link to="/" className="hover:text-emerald-400 transition-colors">Home Landing</Link></li>
               <li><Link to="/student-dashboard" className="hover:text-emerald-400 transition-colors">Resident Portal</Link></li>
-              <li><Link to="/admin-dashboard" className="hover:text-emerald-400 transition-colors">Warden Console</Link></li>
+              <li><Link to="/select-mess" className="hover:text-emerald-400 transition-colors">Select & Pay Mess</Link></li>
               <li><Link to="/about" className="hover:text-emerald-400 transition-colors">About MessMate</Link></li>
               <li><Link to="/contact" className="hover:text-emerald-400 transition-colors">Contact Support</Link></li>
             </ul>
