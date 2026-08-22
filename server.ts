@@ -1,6 +1,5 @@
 import express from 'express';
 import path from 'path';
-import { createServer as createViteServer } from 'vite';
 import { createClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
 
@@ -12,19 +11,27 @@ const PORT = 3000;
 app.use(express.json());
 
 // ─── Supabase Admin Client ────────────────────────────────────────────────────
-const supabaseUrl = process.env.SUPABASE_URL || '';
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+// Support both SUPABASE_URL and VITE_SUPABASE_URL (Vercel may prefix with VITE_)
+const supabaseUrl =
+  process.env.SUPABASE_URL ||
+  process.env.VITE_SUPABASE_URL ||
+  '';
+const supabaseServiceKey =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.VITE_SUPABASE_SERVICE_ROLE_KEY ||
+  '';
 
 if (!supabaseUrl || !supabaseServiceKey) {
-  console.error('❌ Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in .env');
-  process.exit(1);
+  console.error('⚠️  Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY — API will return errors');
 }
 
-const supabase = createClient(supabaseUrl, supabaseServiceKey, {
-  auth: { autoRefreshToken: false, persistSession: false },
-});
+const supabase = createClient(
+  supabaseUrl || 'https://placeholder.supabase.co',
+  supabaseServiceKey || 'placeholder',
+  { auth: { autoRefreshToken: false, persistSession: false } }
+);
 
-console.log('✅ Supabase client initialized');
+console.log('✅ Supabase client initialized:', supabaseUrl ? supabaseUrl.substring(0, 30) + '...' : 'NO URL SET');
 
 // ─── Transform Helpers (DB snake_case → API camelCase) ────────────────────────
 
@@ -1016,6 +1023,9 @@ export default app;
 
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
+    // Dynamic import so TypeScript doesn't complain about missing type and
+    // Vercel serverless doesn't try to bundle vite at runtime
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
