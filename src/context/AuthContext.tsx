@@ -64,6 +64,23 @@ const DEMO_ADMIN: User = {
   token: 'mock_jwt_admin_token'
 };
 
+const DEMO_PROVIDER: User = {
+  id: 'usr_prov_1',
+  name: 'Rajesh Patil (Mess Manager)',
+  email: 'provider@messmate.com',
+  role: 'mess_provider',
+  hostelBlock: 'Pavilion Block-B',
+  roomNo: 'Mess Office 1',
+  rollNo: 'STAFF-MESS-01',
+  foodPreference: 'Veg',
+  phone: '+91 98220 12345',
+  allottedMessId: 'mess_101',
+  allottedMessName: 'Royal North Central Mess',
+  token: 'mock_jwt_provider_token',
+  subscriptionStatus: 'Active',
+  paymentHistory: [],
+};
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -230,7 +247,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const switchDemoRole = (role: UserRole) => {
-    const target = role === 'admin' ? DEMO_ADMIN : DEMO_STUDENT;
+    const target = role === 'admin' ? DEMO_ADMIN : (role === 'mess_provider' ? DEMO_PROVIDER : DEMO_STUDENT);
     setUser(target);
     localStorage.setItem('messmate_user', JSON.stringify(target));
     localStorage.setItem('messmate_token', target.token!);

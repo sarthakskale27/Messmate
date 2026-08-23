@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { UtensilsCrossed, Lock, Mail, ArrowRight, GraduationCap, ShieldCheck, Sparkles } from 'lucide-react';
+import { UtensilsCrossed, Lock, Mail, ArrowRight, GraduationCap, ShieldCheck, Store } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
   const { login, isLoading } = useAuth();
@@ -37,8 +37,8 @@ export const LoginPage: React.FC = () => {
     try {
       await login(demoEmail, 'password123');
       const currentUser = JSON.parse(localStorage.getItem('messmate_user') || 'null');
-      const isManagement = currentUser?.role === 'admin' || currentUser?.role === 'mess_provider' || demoEmail.includes('admin');
-      showToast(`Logged in as ${isManagement ? 'Mess Management' : 'Student'}`, 'success');
+      const isManagement = currentUser?.role === 'admin' || currentUser?.role === 'mess_provider' || demoEmail.includes('admin') || demoEmail.includes('provider');
+      showToast(`Logged in as ${currentUser?.role === 'mess_provider' ? 'Mess Provider' : (isManagement ? 'Warden Admin' : 'Student')}`, 'success');
       if (isManagement) {
         navigate('/admin-dashboard');
       } else {
@@ -69,31 +69,43 @@ export const LoginPage: React.FC = () => {
         {/* Quick Demo Login Cards */}
         <div className="space-y-2 pt-2">
           <p className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider text-center">
-            Instant Demo Sign-in (Select Portal)
+            Instant Demo Sign-in (Choose Role)
           </p>
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() => handleDemoLogin('student@messmate.com')}
-              className="p-3 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/80 border border-emerald-200 dark:border-emerald-800 rounded-2xl text-left transition-all group"
+              className="p-2.5 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/80 border border-emerald-200 dark:border-emerald-800 rounded-2xl text-left transition-all group"
             >
-              <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                <GraduationCap className="w-4 h-4 text-emerald-600" />
-                <span>Student Demo</span>
+              <div className="flex items-center gap-1 text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+                <GraduationCap className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>Student</span>
               </div>
-              <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">Resident Portal</p>
+              <p className="text-[9px] text-emerald-600 dark:text-emerald-400 mt-1 truncate">Resident Portal</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleDemoLogin('provider@messmate.com')}
+              className="p-2.5 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/80 border border-amber-200 dark:border-amber-800 rounded-2xl text-left transition-all group"
+            >
+              <div className="flex items-center gap-1 text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                <Store className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <span>Provider</span>
+              </div>
+              <p className="text-[9px] text-amber-600 dark:text-amber-400 mt-1 truncate">Mess Manager</p>
             </button>
 
             <button
               type="button"
               onClick={() => handleDemoLogin('admin@messmate.com')}
-              className="p-3 bg-purple-50 dark:bg-purple-950/60 hover:bg-purple-100 dark:hover:bg-purple-900/80 border border-purple-200 dark:border-purple-800 rounded-2xl text-left transition-all group"
+              className="p-2.5 bg-purple-50 dark:bg-purple-950/60 hover:bg-purple-100 dark:hover:bg-purple-900/80 border border-purple-200 dark:border-purple-800 rounded-2xl text-left transition-all group"
             >
-              <div className="flex items-center gap-1.5 text-xs font-bold text-purple-800 dark:text-purple-300">
-                <ShieldCheck className="w-4 h-4 text-purple-600" />
-                <span>Admin Console</span>
+              <div className="flex items-center gap-1 text-[11px] font-bold text-purple-800 dark:text-purple-300">
+                <ShieldCheck className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                <span>Warden</span>
               </div>
-              <p className="text-[10px] text-purple-600 dark:text-purple-400 mt-1">Warden Panel</p>
+              <p className="text-[9px] text-purple-600 dark:text-purple-400 mt-1 truncate">Admin Panel</p>
             </button>
           </div>
         </div>
