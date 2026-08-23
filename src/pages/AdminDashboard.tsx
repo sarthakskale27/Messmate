@@ -55,7 +55,8 @@ import {
   Upload,
   MapPin,
   Phone,
-  MessageSquareHeart
+  MessageSquareHeart,
+  UserX
 } from 'lucide-react';
 
 export const AdminDashboard: React.FC = () => {
@@ -129,6 +130,9 @@ export const AdminDashboard: React.FC = () => {
   const [activeComplaint, setActiveComplaint] = useState<Complaint | null>(null);
   const [replyText, setReplyText] = useState('');
   const [replyStatus, setReplyStatus] = useState<any>('Resolved');
+
+  const [studentToRemove, setStudentToRemove] = useState<User | null>(null);
+  const [removeStudentModalOpen, setRemoveStudentModalOpen] = useState(false);
 
   // Form States
   const [menuForm, setMenuForm] = useState({
@@ -277,6 +281,31 @@ export const AdminDashboard: React.FC = () => {
     } finally {
       setDeleteConfirmOpen(false);
       setSelectedDeleteId(null);
+    }
+  };
+
+  // Remove / De-allot Student from Mess Handler
+  const handleConfirmRemoveStudent = async () => {
+    if (!studentToRemove) return;
+    try {
+      await adminService.removeStudentFromMess(studentToRemove.id, studentToRemove.email);
+      setStudents(prev => prev.map(s => {
+        if (s.id === studentToRemove.id || (studentToRemove.email && s.email?.toLowerCase() === studentToRemove.email.toLowerCase())) {
+          return {
+            ...s,
+            allottedMessId: undefined,
+            allottedMessName: undefined,
+            subscriptionStatus: 'None',
+          };
+        }
+        return s;
+      }));
+      showToast(`De-allotted ${studentToRemove.name} from mess successfully.`, 'success');
+    } catch {
+      showToast('Error removing student from mess', 'error');
+    } finally {
+      setRemoveStudentModalOpen(false);
+      setStudentToRemove(null);
     }
   };
 
@@ -868,27 +897,50 @@ export const AdminDashboard: React.FC = () => {
                     ? stu.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()
                     : 'ST';
                   return (
-                    <div key={stu.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
-                      <div className="flex items-center gap-3">
-                        {stu.avatar ? (
-                          <img
-                            src={stu.avatar}
-                            alt={stu.name}
-                            className="w-10 h-10 rounded-xl object-cover shrink-0 ring-1 ring-slate-200 dark:ring-slate-700"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-slate-950 font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">
-                            {initials}
+                    <div key={stu.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3.5 shadow-sm">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          {stu.avatar ? (
+                            <img
+                              src={stu.avatar}
+                              alt={stu.name}
+                              className="w-10 h-10 rounded-xl object-cover shrink-0 ring-1 ring-slate-200 dark:ring-slate-700"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-slate-950 font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">
+                              {initials}
+                            </div>
+                          )}
+                          <div>
+                            <h4 className="text-sm font-bold text-slate-900 dark:text-white">{stu.name}</h4>
+                            <p className="text-xs text-slate-500">{stu.rollNo} • {stu.hostelBlock}</p>
                           </div>
-                        )}
-                        <div>
-                          <h4 className="text-sm font-bold text-slate-900 dark:text-white">{stu.name}</h4>
-                          <p className="text-xs text-slate-500">{stu.rollNo} • {stu.hostelBlock}</p>
                         </div>
+
+                        <Badge variant={stu.subscriptionStatus === 'Active' ? 'emerald' : 'slate'}>
+                          {stu.subscriptionStatus || 'Active'}
+                        </Badge>
                       </div>
+
                       <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-between text-xs text-slate-500">
-                        <span>Preference: <strong className="text-emerald-600">{stu.foodPreference}</strong></span>
-                        <span>Room {stu.roomNo}</span>
+                        <span>Preference: <strong className="text-emerald-600 font-bold">{stu.foodPreference || 'Veg'}</strong></span>
+                        <span>Room {stu.roomNo || 'N/A'}</span>
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                        <span className="text-[11px] text-slate-400 truncate max-w-[140px]">
+                          {stu.allottedMessName || 'Campus Mess'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStudentToRemove(stu);
+                            setRemoveStudentModalOpen(true);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/80 text-rose-600 dark:text-rose-300 text-[11px] font-bold inline-flex items-center gap-1.5 transition-all shadow-sm"
+                        >
+                          <UserX className="w-3.5 h-3.5" /> Remove from Mess
+                        </button>
                       </div>
                     </div>
                   );
@@ -1580,13 +1632,27 @@ export const AdminDashboard: React.FC = () => {
         </form>
       </Modal>
 
-      {/* Delete Confirmation */}
+      {/* Delete Menu Confirmation */}
       <ConfirmDialog
         isOpen={deleteConfirmOpen}
         onClose={() => setDeleteConfirmOpen(false)}
         onConfirm={handleConfirmDeleteMenu}
         title="Delete Menu Item"
         message="Are you sure you want to delete this menu dish item from the weekly matrix?"
+      />
+
+      {/* Remove Student Confirmation */}
+      <ConfirmDialog
+        isOpen={removeStudentModalOpen}
+        onClose={() => {
+          setRemoveStudentModalOpen(false);
+          setStudentToRemove(null);
+        }}
+        onConfirm={handleConfirmRemoveStudent}
+        title="Remove Student from Mess Allotment?"
+        message={`Are you sure you want to de-allot ${studentToRemove?.name || 'this student'} from ${isMessProvider ? 'your mess' : 'their current mess'}? Their subscription status will be reset to None and they will be prompted to select a new mess on their dashboard.`}
+        confirmText="Yes, Remove & De-allot"
+        cancelText="Cancel"
       />
 
     </div>

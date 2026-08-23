@@ -94,8 +94,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (storedUser && token) {
         try {
-          const parsed = JSON.parse(storedUser);
+          let parsed = JSON.parse(storedUser);
+          const localUsers: User[] = JSON.parse(localStorage.getItem('messmate_registered_users') || '[]');
+          const matched = localUsers.find(u => (u.email && u.email.toLowerCase() === parsed.email?.toLowerCase()) || (u.id && u.id === parsed.id));
+          if (matched) {
+            parsed = { ...parsed, ...matched };
+          }
           setUser(parsed);
+          localStorage.setItem('messmate_user', JSON.stringify(parsed));
         } catch {
           localStorage.removeItem('messmate_user');
           localStorage.removeItem('messmate_token');

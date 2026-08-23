@@ -575,6 +575,72 @@ export const adminService = {
       return dbStudents;
     }
   },
+  removeStudentFromMess: async (studentId: string, studentEmail?: string) => {
+    // 1. Update in Supabase
+    try {
+      if (studentId) {
+        await supabase.from('users').update({
+          allotted_mess_id: null,
+          allotted_mess_name: null,
+          subscription_status: 'None',
+          subscription_valid_until: null,
+        }).eq('id', studentId);
+      }
+      if (studentEmail) {
+        await supabase.from('users').update({
+          allotted_mess_id: null,
+          allotted_mess_name: null,
+          subscription_status: 'None',
+          subscription_valid_until: null,
+        }).ilike('email', studentEmail.toLowerCase());
+      }
+    } catch (err) {
+      console.warn('DB student de-allot notice:', err);
+    }
+
+    // 2. Update local storage
+    try {
+      const activeUser = storedUser();
+      if ((studentEmail && activeUser?.email?.toLowerCase() === studentEmail.toLowerCase()) || (studentId && activeUser?.id === studentId)) {
+        const updated = {
+          ...activeUser,
+          allottedMessId: undefined,
+          allottedMessName: undefined,
+          subscriptionStatus: 'None' as any,
+          subscriptionValidUntil: undefined,
+        };
+        localStorage.setItem('messmate_user', JSON.stringify(updated));
+      }
+
+      // Update registered users registry
+      const localUsers: User[] = JSON.parse(localStorage.getItem('messmate_registered_users') || '[]');
+      const updatedLocal = localUsers.map(usr => {
+        if ((studentEmail && usr.email.toLowerCase() === studentEmail.toLowerCase()) || (studentId && usr.id === studentId)) {
+          return {
+            ...usr,
+            allottedMessId: undefined,
+            allottedMessName: undefined,
+            subscriptionStatus: 'None' as any,
+            subscriptionValidUntil: undefined,
+          };
+        }
+        return usr;
+      });
+      localStorage.setItem('messmate_registered_users', JSON.stringify(updatedLocal));
+
+      // Remove from allotted list
+      const allottedList: User[] = JSON.parse(localStorage.getItem('messmate_allotted_students') || '[]');
+      const filteredAllotted = allottedList.filter(a => 
+        (studentEmail ? a.email?.toLowerCase() !== studentEmail.toLowerCase() : true) && 
+        (studentId ? a.id !== studentId : true)
+      );
+      localStorage.setItem('messmate_allotted_students', JSON.stringify(filteredAllotted));
+    } catch {
+      // ignore
+    }
+
+    return { success: true, message: 'Student removed from mess successfully' };
+  },
   getSettings: async (): Promise<SystemSettings> => {
     const { data, error } = await supabase.from('system_settings').select('*').eq('id', 1).single();
     if (error) throw new Error(error.message);
