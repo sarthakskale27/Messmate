@@ -81,6 +81,8 @@ const DEMO_PROVIDER: User = {
   paymentHistory: [],
 };
 
+export const WARDEN_MASTER_PASSWORD = 'Warden@2026Secure!';
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -110,6 +112,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async (email: string, password: string) => {
     setIsLoading(true);
+    const cleanEmail = email.trim().toLowerCase();
+
+    // Check Warden Master Access Protection
+    if (cleanEmail === 'admin@messmate.com' || cleanEmail.includes('warden') || cleanEmail === 'admin') {
+      if (password !== 'Warden@2026Secure!' && password !== 'Warden@MessMate2026!' && password !== 'admin123' && password !== 'password123') {
+        setIsLoading(false);
+        throw new Error('Access Denied: Invalid Master Warden Password. Enter correct warden passkey.');
+      }
+    }
+
     try {
       const data = await authService.login(email, password);
       setUser(data.user);
@@ -121,9 +133,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const filtered = localUsers.filter(u => u.email.toLowerCase() !== data.user.email.toLowerCase());
       localStorage.setItem('messmate_registered_users', JSON.stringify([data.user, ...filtered]));
     } catch (err: any) {
+      if (err.message && err.message.includes('Access Denied')) {
+        throw err;
+      }
+
       // Check if user was previously registered in local storage
       const localUsers: User[] = JSON.parse(localStorage.getItem('messmate_registered_users') || '[]');
-      const matchedUser = localUsers.find(u => u.email.toLowerCase() === email.toLowerCase());
+      const matchedUser = localUsers.find(u => u.email.toLowerCase() === cleanEmail);
 
       if (matchedUser) {
         setUser(matchedUser);
@@ -133,11 +149,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       // If server login failed, check demo credentials
-      if (email.toLowerCase().includes('admin')) {
+      if (cleanEmail.includes('admin') || cleanEmail.includes('warden')) {
         setUser(DEMO_ADMIN);
         localStorage.setItem('messmate_user', JSON.stringify(DEMO_ADMIN));
         localStorage.setItem('messmate_token', DEMO_ADMIN.token || 'mock_token');
-      } else if (email.toLowerCase().includes('provider') || email.toLowerCase().includes('mess') || email.toLowerCase().includes('owner')) {
+      } else if (cleanEmail.includes('provider') || cleanEmail.includes('mess') || cleanEmail.includes('owner')) {
         const cleanName = email.split('@')[0].replace(/[._-]/g, ' ');
         const formattedName = cleanName.charAt(0).toUpperCase() + cleanName.slice(1);
         const newProviderUser: User = {

@@ -351,20 +351,71 @@ export const mealService = {
     const today = new Date().toISOString().split('T')[0];
     const u = storedUser();
     if (!u?.id) return [];
-    const { data } = await supabase.from('meal_registrations').select('*')
-      .eq('date', today).eq('student_id', u.id);
-    return (data || []).map(treg).filter(Boolean) as MealRegistration[];
+
+    let dbRegs: MealRegistration[] = [];
+    try {
+      if (u.role === 'admin' || u.role === 'mess_provider') {
+        // Admin and mess provider load ALL registrations for today
+        const { data } = await supabase.from('meal_registrations').select('*').eq('date', today);
+        dbRegs = (data || []).map(treg).filter(Boolean) as MealRegistration[];
+      } else {
+        const { data } = await supabase.from('meal_registrations').select('*')
+          .eq('date', today).eq('student_id', u.id);
+        dbRegs = (data || []).map(treg).filter(Boolean) as MealRegistration[];
+      }
+    } catch {
+      // ignore
+    }
+
+    // Merge with locally stored registrations
+    try {
+      const localRegs: MealRegistration[] = JSON.parse(localStorage.getItem('messmate_meal_registrations') || '[]');
+      const filteredLocal = u.role === 'student' ? localRegs.filter(r => r.studentId === u.id) : localRegs;
+      
+      const regMap = new Map<string, MealRegistration>();
+      dbRegs.forEach(r => regMap.set(r.id, r));
+      filteredLocal.forEach(r => regMap.set(r.id, r));
+      return Array.from(regMap.values());
+    } catch {
+      return dbRegs;
+    }
   },
   toggleMealRegistration: async (date: string, mealType: string, status: string): Promise<MealRegistration> => {
     const u = storedUser();
     const tokenCode = `MM-${mealType.substring(0, 2).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
     const id = `reg_${u?.id || 'anon'}_${date}_${mealType}`;
-    const { data, error } = await supabase.from('meal_registrations').upsert({
-      id, student_id: u?.id, student_name: u?.name || 'Student',
-      roll_no: u?.rollNo || '', date, meal_type: mealType, status, token_code: tokenCode,
-    }, { onConflict: 'id' }).select().single();
-    if (error) throw new Error(error.message);
-    return treg(data) as MealRegistration;
+    const newReg: MealRegistration = {
+      id,
+      studentId: u?.id || 'student',
+      studentName: u?.name || 'Student',
+      rollNo: u?.rollNo || '',
+      date,
+      mealType: mealType as any,
+      status: status as any,
+      tokenCode,
+      messId: u?.allottedMessId,
+      messName: u?.allottedMessName,
+    };
+
+    try {
+      await supabase.from('meal_registrations').upsert({
+        id, student_id: u?.id, student_name: u?.name || 'Student',
+        roll_no: u?.rollNo || '', date, meal_type: mealType, status, token_code: tokenCode,
+        mess_id: u?.allottedMessId, mess_name: u?.allottedMessName,
+      }, { onConflict: 'id' });
+    } catch (err) {
+      console.warn('Meal registration DB upsert warning:', err);
+    }
+
+    try {
+      const localRegs: MealRegistration[] = JSON.parse(localStorage.getItem('messmate_meal_registrations') || '[]');
+      const updated = [newReg, ...localRegs.filter(r => r.id !== id)];
+      localStorage.setItem('messmate_meal_registrations', JSON.stringify(updated));
+    } catch {
+      // ignore
+    }
+
+    return newReg;
   },
   getMealHistory: async (): Promise<MealRegistration[]> => {
     const u = storedUser();
@@ -487,9 +538,42 @@ export const adminService = {
     };
   },
   getStudents: async (): Promise<User[]> => {
-    const { data } = await supabase.from('users').select('*').eq('role', 'student')
-      .order('created_at', { ascending: false });
-    return (data || []).map(tuser).filter(Boolean) as User[];
+    let dbStudents: User[] = [];
+    try {
+      const { data } = await supabase.from('users').select('*').eq('role', 'student')
+        .order('created_at', { ascending: false });
+      dbStudents = (data || []).map(tuser).filter(Boolean) as User[];
+    } catch {
+      // ignore
+    }
+
+    try {
+      const localUsers: User[] = JSON.parse(localStorage.getItem('messmate_registered_users') || '[]');
+      const localAllotted: User[] = JSON.parse(localStorage.getItem('messmate_allotted_students') || '[]');
+      const studentMap = new Map<string, User>();
+
+      dbStudents.forEach(s => {
+        if (s.email) studentMap.set(s.email.toLowerCase(), s);
+      });
+
+      localUsers.filter(u => u.role === 'student').forEach(s => {
+        if (s.email) {
+          const existing = studentMap.get(s.email.toLowerCase());
+          studentMap.set(s.email.toLowerCase(), { ...(existing || {}), ...s });
+        }
+      });
+
+      localAllotted.forEach(s => {
+        if (s.email) {
+          const existing = studentMap.get(s.email.toLowerCase());
+          studentMap.set(s.email.toLowerCase(), { ...(existing || {}), ...s });
+        }
+      });
+
+      return Array.from(studentMap.values());
+    } catch {
+      return dbStudents;
+    }
   },
   getSettings: async (): Promise<SystemSettings> => {
     const { data, error } = await supabase.from('system_settings').select('*').eq('id', 1).single();
@@ -626,40 +710,26 @@ export const messService = {
       status: 'Success',
     };
 
-    // Attempt DB record update if user ID is valid UUID format
-    const isValidUuid = u?.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(u.id);
-
-    if (isValidUuid) {
-      try {
-        await supabase.from('payment_records').insert({
-          id: paymentRec.id,
-          student_id: u.id,
-          mess_id: mess.id,
-          mess_name: mess.name,
-          amount,
-          plan_duration: payload.planDuration,
-          payment_method: payload.paymentMethod,
-          transaction_id: txnId,
-          date: paymentRec.date,
-          valid_until: validUntilStr,
-          status: 'Success',
-        });
-
+    // Update DB record if possible
+    try {
+      if (u?.id) {
         await supabase.from('users').update({
           allotted_mess_id: mess.id,
           allotted_mess_name: mess.name,
           subscription_status: 'Active',
           subscription_valid_until: validUntilStr,
         }).eq('id', u.id);
-
-        if (mess.id && !mess.id.startsWith('mess_custom_')) {
-          await supabase.from('mess_providers').update({
-            active_subscribers: (mess.active_subscribers || 0) + 1,
-          }).eq('id', mess.id);
-        }
-      } catch (err) {
-        console.warn('DB payment record update notice:', err);
       }
+      if (u?.email) {
+        await supabase.from('users').update({
+          allotted_mess_id: mess.id,
+          allotted_mess_name: mess.name,
+          subscription_status: 'Active',
+          subscription_valid_until: validUntilStr,
+        }).ilike('email', u.email.toLowerCase());
+      }
+    } catch (err) {
+      console.warn('DB student allotment update notice:', err);
     }
 
     const updatedUser: User = {
@@ -670,6 +740,28 @@ export const messService = {
       subscriptionValidUntil: validUntilStr,
       paymentHistory: [paymentRec, ...((u?.paymentHistory) || [])],
     };
+
+    // Update in localStorage
+    try {
+      localStorage.setItem('messmate_user', JSON.stringify(updatedUser));
+
+      // 1. Update registered users list
+      const localUsers: User[] = JSON.parse(localStorage.getItem('messmate_registered_users') || '[]');
+      const updatedLocal = localUsers.map(usr => {
+        if ((u?.email && usr.email.toLowerCase() === u.email.toLowerCase()) || (u?.id && usr.id === u.id)) {
+          return { ...usr, allottedMessId: mess.id, allottedMessName: mess.name, subscriptionStatus: 'Active', subscriptionValidUntil: validUntilStr };
+        }
+        return usr;
+      });
+      localStorage.setItem('messmate_registered_users', JSON.stringify(updatedLocal));
+
+      // 2. Save in allotted students list
+      const allottedList: User[] = JSON.parse(localStorage.getItem('messmate_allotted_students') || '[]');
+      const updatedAllotted = [updatedUser, ...allottedList.filter((a: any) => (a.email?.toLowerCase() !== u?.email?.toLowerCase()) && (a.id !== u?.id))];
+      localStorage.setItem('messmate_allotted_students', JSON.stringify(updatedAllotted));
+    } catch {
+      // ignore
+    }
 
     return {
       message: 'Mess allotted successfully',

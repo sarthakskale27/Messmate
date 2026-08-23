@@ -98,14 +98,23 @@ export const LoginPage: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => handleDemoLogin('admin@messmate.com')}
+              onClick={() => {
+                setEmail('admin@messmate.com');
+                setPassword('');
+                showToast('🛡️ Warden Console is protected. Enter Master Password to proceed.', 'info');
+              }}
               className="p-2.5 bg-purple-50 dark:bg-purple-950/60 hover:bg-purple-100 dark:hover:bg-purple-900/80 border border-purple-200 dark:border-purple-800 rounded-2xl text-left transition-all group"
             >
-              <div className="flex items-center gap-1 text-[11px] font-bold text-purple-800 dark:text-purple-300">
-                <ShieldCheck className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                <span>Warden</span>
+              <div className="flex items-center justify-between text-[11px] font-bold text-purple-800 dark:text-purple-300">
+                <div className="flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                  <span>Warden</span>
+                </div>
+                <span className="text-[8px] uppercase tracking-wider px-1 py-0.5 rounded bg-purple-200 dark:bg-purple-900/80 text-purple-900 dark:text-purple-200 font-extrabold">
+                  🔒 Locked
+                </span>
               </div>
-              <p className="text-[9px] text-purple-600 dark:text-purple-400 mt-1 truncate">Admin Panel</p>
+              <p className="text-[9px] text-purple-600 dark:text-purple-400 mt-1 truncate">Admin Pass Required</p>
             </button>
           </div>
         </div>

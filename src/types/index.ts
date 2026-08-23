@@ -87,6 +87,8 @@ export interface MealRegistration {
   mealType: MealType;
   status: 'Registered' | 'Opted Out' | 'Attended' | 'Missed';
   tokenCode: string;
+  messId?: string;
+  messName?: string;
 }
 
 export interface AttendanceRecord {
