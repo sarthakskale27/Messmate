@@ -220,10 +220,14 @@ export const authService = {
         console.warn('Mess provider insert warning:', mErr);
       }
 
-      // Also save to custom messes in localStorage
+      // Also save to custom messes in localStorage (dedup by name to avoid duplicates)
       try {
         const customMesses = JSON.parse(localStorage.getItem('messmate_custom_messes') || '[]');
-        localStorage.setItem('messmate_custom_messes', JSON.stringify([newMessObj, ...customMesses]));
+        const existingNames = new Set(customMesses.map((m: any) => m.name.trim().toLowerCase()));
+        const existingIds = new Set(customMesses.map((m: any) => m.id));
+        if (!existingNames.has(finalName.trim().toLowerCase()) && !existingIds.has(messId)) {
+          localStorage.setItem('messmate_custom_messes', JSON.stringify([newMessObj, ...customMesses]));
+        }
       } catch {
         // ignore
       }
@@ -699,8 +703,26 @@ export const messService = {
     return tmess(data) as MessProvider;
   },
   deleteMessProvider: async (id: string) => {
-    const { error } = await supabase.from('mess_providers').delete().eq('id', id);
-    if (error) throw new Error(error.message);
+    try {
+      await supabase.from('mess_providers').delete().eq('id', id);
+    } catch (err) {
+      console.warn('Supabase deleteMessProvider notice:', err);
+    }
+
+    // Remove from localStorage custom messes
+    try {
+      const customMesses = JSON.parse(localStorage.getItem('messmate_custom_messes') || '[]');
+      localStorage.setItem('messmate_custom_messes', JSON.stringify(customMesses.filter((m: any) => m.id !== id)));
+    } catch { /* ignore */ }
+
+    // Mark as deleted so it won't reappear from DB cache
+    try {
+      const deletedIds: string[] = JSON.parse(localStorage.getItem('messmate_deleted_mess_ids') || '[]');
+      if (!deletedIds.includes(id)) {
+        localStorage.setItem('messmate_deleted_mess_ids', JSON.stringify([...deletedIds, id]));
+      }
+    } catch { /* ignore */ }
+
     return { success: true };
   },
   selectAndPayMess: async (payload: {

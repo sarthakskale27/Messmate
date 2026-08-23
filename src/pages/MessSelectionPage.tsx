@@ -67,25 +67,62 @@ export const MessSelectionPage: React.FC = () => {
     setLoading(true);
     try {
       const data = await messService.getMessProviders();
+
+      // Get deleted mess IDs to filter them out
+      let deletedIds: string[] = [];
+      try {
+        deletedIds = JSON.parse(localStorage.getItem('messmate_deleted_mess_ids') || '[]');
+      } catch { /* ignore */ }
+
+      // Filter out any messes deleted by warden
+      const dbMesses = data.filter(m => !deletedIds.includes(m.id));
+
+      // Merge with local custom messes (registered providers)
       const localCustomStr = localStorage.getItem('messmate_custom_messes');
-      let combined = [...data];
+      let combined = [...dbMesses];
 
       if (localCustomStr) {
         try {
           const localMesses: MessProvider[] = JSON.parse(localCustomStr);
-          const existingIds = new Set(data.map(m => m.id));
-          const newLocal = localMesses.filter(m => !existingIds.has(m.id));
-          combined = [...newLocal, ...data];
+          // Only add local messes NOT already in DB (dedup by both id AND name)
+          const existingIds = new Set(dbMesses.map(m => m.id));
+          const existingNames = new Set(dbMesses.map(m => m.name.trim().toLowerCase()));
+          const newLocal = localMesses.filter(m =>
+            !existingIds.has(m.id) &&
+            !existingNames.has(m.name.trim().toLowerCase()) &&
+            !deletedIds.includes(m.id)
+          );
+          combined = [...newLocal, ...dbMesses];
         } catch (e) {
           console.error(e);
         }
       }
-      setMesses(combined);
+
+      // Final dedup pass: by name (keep first occurrence)
+      const seenNames = new Set<string>();
+      const deduped = combined.filter(m => {
+        const key = m.name.trim().toLowerCase();
+        if (seenNames.has(key)) return false;
+        seenNames.add(key);
+        return true;
+      });
+
+      setMesses(deduped);
     } catch {
       const localCustomStr = localStorage.getItem('messmate_custom_messes');
       if (localCustomStr) {
         try {
-          setMesses(JSON.parse(localCustomStr));
+          const deletedIds: string[] = JSON.parse(localStorage.getItem('messmate_deleted_mess_ids') || '[]');
+          const all: MessProvider[] = JSON.parse(localCustomStr);
+          const seenNames = new Set<string>();
+          const filtered = all.filter(m => {
+            if (deletedIds.includes(m.id)) return false;
+            const key = m.name.trim().toLowerCase();
+            if (seenNames.has(key)) return false;
+            seenNames.add(key);
+            return true;
+          });
+          setMesses(filtered);
         } catch {
           showToast('Error loading mess providers list', 'error');
         }

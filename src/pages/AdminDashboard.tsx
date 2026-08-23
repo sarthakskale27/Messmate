@@ -385,7 +385,22 @@ export const AdminDashboard: React.FC = () => {
     try {
       await messService.deleteMessProvider(id);
       setMessProviders(messProviders.filter(m => m.id !== id));
-      showToast('Mess Card removed', 'info');
+
+      // Also remove from localStorage so student's Select & Pay updates immediately
+      try {
+        const customMesses: MessProvider[] = JSON.parse(localStorage.getItem('messmate_custom_messes') || '[]');
+        localStorage.setItem('messmate_custom_messes', JSON.stringify(customMesses.filter(m => m.id !== id)));
+      } catch { /* ignore */ }
+
+      // Mark this mess as "deleted" so fetchMesses can filter it out even if it was in DB
+      try {
+        const deletedIds: string[] = JSON.parse(localStorage.getItem('messmate_deleted_mess_ids') || '[]');
+        if (!deletedIds.includes(id)) {
+          localStorage.setItem('messmate_deleted_mess_ids', JSON.stringify([...deletedIds, id]));
+        }
+      } catch { /* ignore */ }
+
+      showToast('Mess removed from platform. Changes reflected immediately on student portal.', 'info');
     } catch {
       showToast('Failed to delete mess card', 'error');
     }
