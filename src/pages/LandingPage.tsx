@@ -173,27 +173,55 @@ export const LandingPage: React.FC = () => {
               <div className="p-6 bg-zinc-900/90 border border-emerald-500/40 rounded-3xl max-w-xl mx-auto space-y-3 backdrop-blur-md">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-extrabold text-emerald-400 uppercase tracking-wider">Logged In Session</span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">{user.role}</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold uppercase tracking-wider text-[10px]">
+                    {user.role === 'mess_provider' ? 'Mess Provider' : (user.role === 'admin' ? 'Chief Warden' : 'Student')}
+                  </span>
                 </div>
                 <div className="text-left space-y-1">
                   <p className="text-lg font-black text-white">{user.name}</p>
                   <p className="text-xs text-zinc-400">
-                    Allotted Mess: <strong className="text-emerald-400">{user.allottedMessName || 'Not Allotted Yet'}</strong>
+                    {user.role === 'mess_provider' ? (
+                      <>Managing Mess: <strong className="text-emerald-400">{user.allottedMessName || 'My Registered Mess'}</strong></>
+                    ) : user.role === 'admin' ? (
+                      <>Central Control: <strong className="text-emerald-400">Campus Dining & Hostels</strong></>
+                    ) : (
+                      <>Allotted Mess: <strong className="text-emerald-400">{user.allottedMessName || 'Not Allotted Yet'}</strong></>
+                    )}
                   </p>
                 </div>
                 <div className="pt-2 flex gap-3">
-                  <Link
-                    to="/select-mess"
-                    className="flex-1 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs transition-all text-center shadow-md"
-                  >
-                    Select / Pay Mess
-                  </Link>
-                  <Link
-                    to="/student-dashboard"
-                    className="flex-1 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-xs transition-all text-center border border-zinc-700"
-                  >
-                    My Mess Dashboard
-                  </Link>
+                  {user.role === 'mess_provider' ? (
+                    <Link
+                      to="/admin-dashboard"
+                      className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs transition-all text-center shadow-md flex items-center justify-center gap-2"
+                    >
+                      <Sparkles className="w-4 h-4 text-black" />
+                      Open Mess Management Control Center →
+                    </Link>
+                  ) : user.role === 'admin' ? (
+                    <Link
+                      to="/admin-dashboard"
+                      className="w-full py-3 rounded-xl bg-purple-500 hover:bg-purple-400 text-black font-extrabold text-xs transition-all text-center shadow-md flex items-center justify-center gap-2"
+                    >
+                      <Sparkles className="w-4 h-4 text-black" />
+                      Open Warden Administration Console →
+                    </Link>
+                  ) : (
+                    <>
+                      <Link
+                        to="/select-mess"
+                        className="flex-1 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs transition-all text-center shadow-md"
+                      >
+                        Select / Pay Mess
+                      </Link>
+                      <Link
+                        to="/student-dashboard"
+                        className="flex-1 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-xs transition-all text-center border border-zinc-700"
+                      >
+                        My Mess Dashboard
+                      </Link>
+                    </>
+                  )}
                 </div>
               </div>
             ) : (
@@ -362,7 +390,11 @@ export const LandingPage: React.FC = () => {
                   <div>
                     <h3 className="text-lg font-bold text-white flex items-center gap-2">
                       <Sparkles className="w-4 h-4 text-emerald-400" />
-                      {user?.allottedMessName ? (
+                      {user?.role === 'mess_provider' ? (
+                        <span>Mess Operations: {user.allottedMessName || 'My Registered Mess'}</span>
+                      ) : user?.role === 'admin' ? (
+                        <span>Warden Administration Console</span>
+                      ) : user?.allottedMessName ? (
                         <span>Allotted Mess: {user.allottedMessName}</span>
                       ) : user ? (
                         <span className="text-amber-400">No Mess Allotted Yet (Please Select Mess)</span>
@@ -371,14 +403,25 @@ export const LandingPage: React.FC = () => {
                       )}
                     </h3>
                     <p className="text-xs text-zinc-400">
-                      {user ? (
+                      {user?.role === 'mess_provider' ? (
+                        <>Provider: {user.name} • Live Menus, Rates & Turnout Operations</>
+                      ) : user?.role === 'admin' ? (
+                        <>Administrator: {user.name} • Complete Campus Dining Oversight</>
+                      ) : user ? (
                         <>Resident: {user.name} • {user.hostelBlock || 'Block-A'} ({user.roomNo || 'A-101'})</>
                       ) : (
                         <>Sample Preview • Register & Select Mess to Activate Your Pass</>
                       )}
                     </p>
                   </div>
-                  {user?.allottedMessName ? (
+                  {user?.role === 'mess_provider' || user?.role === 'admin' ? (
+                    <Link
+                      to="/admin-dashboard"
+                      className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-extrabold transition-all"
+                    >
+                      Open Dashboard →
+                    </Link>
+                  ) : user?.allottedMessName ? (
                     <span className="px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-mono font-bold w-fit">
                       STATUS: ACTIVE PASS
                     </span>

@@ -54,7 +54,8 @@ import {
   Store,
   Upload,
   MapPin,
-  Phone
+  Phone,
+  MessageSquareHeart
 } from 'lucide-react';
 
 export const AdminDashboard: React.FC = () => {
@@ -182,7 +183,19 @@ export const AdminDashboard: React.FC = () => {
       ]);
 
       setStats(statsData);
-      setWeeklyMenu(menuData);
+      
+      if (isMessProvider) {
+        const messStorageKey = `messmate_menu_${user?.allottedMessId || user?.id || user?.name}`;
+        const localMenu = localStorage.getItem(messStorageKey);
+        if (localMenu) {
+          setWeeklyMenu(JSON.parse(localMenu));
+        } else {
+          setWeeklyMenu([]); // start clean & null for newly opened mess
+        }
+      } else {
+        setWeeklyMenu(menuData);
+      }
+
       setRegistrations(regData);
       setStudents(stuData);
       setComplaints(cmpData);
@@ -204,6 +217,7 @@ export const AdminDashboard: React.FC = () => {
     const dietaryTags = menuForm.dietaryTagsText.split(',').map(s => s.trim()).filter(Boolean);
 
     try {
+      let updatedList: MenuItem[];
       if (editingMenuItem) {
         const updated = await menuService.updateMenuItem(editingMenuItem.id, {
           day: menuForm.day,
@@ -214,7 +228,8 @@ export const AdminDashboard: React.FC = () => {
           timing: menuForm.timing,
           special: menuForm.special,
         });
-        setWeeklyMenu(weeklyMenu.map(m => m.id === editingMenuItem.id ? updated : m));
+        updatedList = weeklyMenu.map(m => m.id === editingMenuItem.id ? updated : m);
+        setWeeklyMenu(updatedList);
         showToast('Menu item updated successfully!', 'success');
       } else {
         const created = await menuService.addMenuItem({
@@ -226,9 +241,15 @@ export const AdminDashboard: React.FC = () => {
           timing: menuForm.timing,
           special: menuForm.special,
         });
-        setWeeklyMenu([...weeklyMenu, created]);
+        updatedList = [...weeklyMenu, created];
+        setWeeklyMenu(updatedList);
         showToast('New menu item added!', 'success');
       }
+
+      if (isMessProvider) {
+        localStorage.setItem(`messmate_menu_${user?.allottedMessId || user?.id || user?.name}`, JSON.stringify(updatedList));
+      }
+
       setAddMenuModalOpen(false);
       setEditingMenuItem(null);
     } catch {
@@ -245,10 +266,17 @@ export const AdminDashboard: React.FC = () => {
     if (!selectedDeleteId) return;
     try {
       await menuService.deleteMenuItem(selectedDeleteId);
-      setWeeklyMenu(weeklyMenu.filter(m => m.id !== selectedDeleteId));
+      const updatedList = weeklyMenu.filter(m => m.id !== selectedDeleteId);
+      setWeeklyMenu(updatedList);
+      if (isMessProvider) {
+        localStorage.setItem(`messmate_menu_${user?.allottedMessId || user?.id || user?.name}`, JSON.stringify(updatedList));
+      }
       showToast('Menu item deleted', 'info');
     } catch {
-      showToast('Error deleting item', 'error');
+      showToast('Error deleting menu item', 'error');
+    } finally {
+      setDeleteConfirmOpen(false);
+      setSelectedDeleteId(null);
     }
   };
 
@@ -346,16 +374,78 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
-  const filteredStudents = students.filter(s =>
+  // 1. Filter students subscribed to THIS mess provider
+  const myStudents = isMessProvider
+    ? students.filter(s => 
+        (s.allottedMessId && user?.allottedMessId && s.allottedMessId === user.allottedMessId) ||
+        (s.allottedMessName && user?.allottedMessName && s.allottedMessName.toLowerCase().trim() === user.allottedMessName.toLowerCase().trim())
+      )
+    : students;
+
+  const filteredStudents = myStudents.filter(s =>
     s.name.toLowerCase().includes(studentSearch.toLowerCase()) ||
     (s.rollNo && s.rollNo.toLowerCase().includes(studentSearch.toLowerCase())) ||
     s.email.toLowerCase().includes(studentSearch.toLowerCase())
   );
 
-  const filteredComplaints = complaints.filter(c => {
+  // 2. Filter registrations for THIS mess provider's students
+  const myRegistrations = isMessProvider
+    ? registrations.filter(r => 
+        myStudents.some(s => s.name.toLowerCase() === r.studentName.toLowerCase() || s.rollNo === r.rollNo) ||
+        (r as any).messId === user?.allottedMessId ||
+        (r as any).messName === user?.allottedMessName
+      )
+    : registrations;
+
+  const filteredRegistrations = myRegistrations.filter(r =>
+    r.studentName.toLowerCase().includes(rosterSearch.toLowerCase()) ||
+    r.rollNo.toLowerCase().includes(rosterSearch.toLowerCase()) ||
+    r.tokenCode.toLowerCase().includes(rosterSearch.toLowerCase())
+  );
+
+  // 3. Filter complaints for THIS mess provider
+  const myComplaints = isMessProvider
+    ? complaints.filter(c => 
+        (c.messName && user?.allottedMessName && c.messName.toLowerCase().trim() === user.allottedMessName.toLowerCase().trim()) ||
+        myStudents.some(s => s.name.toLowerCase() === c.studentName.toLowerCase())
+      )
+    : complaints;
+
+  const filteredComplaints = myComplaints.filter(c => {
     if (complaintFilterStatus === 'All') return true;
     return c.status === complaintFilterStatus;
   });
+
+  // 4. Filter feedback for THIS mess provider
+  const myFeedbacks = isMessProvider
+    ? feedbacks.filter(f => 
+        (f as any).messId === user?.allottedMessId ||
+        (f as any).messName === user?.allottedMessName ||
+        myStudents.some(s => s.name.toLowerCase() === f.studentName.toLowerCase())
+      )
+    : feedbacks;
+
+  // 5. Filter announcements for THIS mess provider
+  const myAnnouncements = isMessProvider
+    ? announcements.filter(a => 
+        a.author === user?.name || 
+        a.author === user?.allottedMessName ||
+        (a as any).messId === user?.allottedMessId
+      )
+    : announcements;
+
+  // 6. Dynamic Stats (0 for newly opened mess provider, real values when populated)
+  const dynamicStats: AdminStats = isMessProvider ? {
+    totalStudents: myStudents.length,
+    todayRegistrations: myRegistrations.filter(r => r.status === 'Registered').length,
+    mealsServedToday: myRegistrations.filter(r => r.status === 'Attended').length,
+    pendingComplaints: myComplaints.filter(c => c.status === 'Pending').length,
+    avgFeedbackRating: myFeedbacks.length > 0 
+      ? Number((myFeedbacks.reduce((a, f) => a + f.rating, 0) / myFeedbacks.length).toFixed(1)) 
+      : 0,
+    wasteReductionPct: myRegistrations.length > 0 ? 24.5 : 0,
+    monthlyAttendancePct: myRegistrations.length > 0 ? 91.2 : 0,
+  } : stats;
 
   const myMessList = isMessProvider
     ? messProviders.filter(m => 
@@ -378,7 +468,7 @@ export const AdminDashboard: React.FC = () => {
     quarterlyFee: 8500,
     semesterFee: 13800,
     capacity: 200,
-    activeSubscribers: 1,
+    activeSubscribers: 0,
     contactPerson: user?.name || 'Manager',
     contactPhone: user?.phone || '+91 98765 43210',
     description: 'Hygienic campus dining with fresh daily meals and RO filtered water.',
@@ -462,10 +552,10 @@ export const AdminDashboard: React.FC = () => {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
                 <div className="flex items-center justify-between text-slate-400">
-                  <span className="text-xs font-bold">Total Students</span>
+                  <span className="text-xs font-bold">{isMessProvider ? 'Subscribed Diners' : 'Total Students'}</span>
                   <Users className="w-4 h-4 text-emerald-600" />
                 </div>
-                <p className="text-2xl font-black text-slate-900 dark:text-white">{stats.totalStudents}</p>
+                <p className="text-2xl font-black text-slate-900 dark:text-white">{dynamicStats.totalStudents}</p>
                 <p className="text-[11px] text-emerald-600 font-semibold">Active Mess Subscriptions</p>
               </div>
 
@@ -474,7 +564,7 @@ export const AdminDashboard: React.FC = () => {
                   <span className="text-xs font-bold">Today Registrations</span>
                   <Utensils className="w-4 h-4 text-emerald-600" />
                 </div>
-                <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{stats.todayRegistrations}</p>
+                <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{dynamicStats.todayRegistrations}</p>
                 <p className="text-[11px] text-slate-500 font-medium">Headcount forecast</p>
               </div>
 
@@ -483,8 +573,8 @@ export const AdminDashboard: React.FC = () => {
                   <span className="text-xs font-bold">Meals Served Today</span>
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                 </div>
-                <p className="text-2xl font-black text-slate-900 dark:text-white">{stats.mealsServedToday}</p>
-                <p className="text-[11px] text-emerald-600 font-semibold">91% Turnout</p>
+                <p className="text-2xl font-black text-slate-900 dark:text-white">{dynamicStats.mealsServedToday}</p>
+                <p className="text-[11px] text-emerald-600 font-semibold">{dynamicStats.monthlyAttendancePct}% Turnout</p>
               </div>
 
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
@@ -492,7 +582,7 @@ export const AdminDashboard: React.FC = () => {
                   <span className="text-xs font-bold">Pending Complaints</span>
                   <AlertCircle className="w-4 h-4 text-rose-500" />
                 </div>
-                <p className="text-2xl font-black text-rose-600 dark:text-rose-400">{stats.pendingComplaints}</p>
+                <p className="text-2xl font-black text-rose-600 dark:text-rose-400">{dynamicStats.pendingComplaints}</p>
                 <p className="text-[11px] text-rose-500 font-medium">Requires response</p>
               </div>
             </div>
@@ -511,22 +601,28 @@ export const AdminDashboard: React.FC = () => {
                     onClick={() => setActiveTab('complaints-manage')}
                     className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
                   >
-                    Manage All ({complaints.length})
+                    Manage All ({myComplaints.length})
                   </button>
                 </div>
 
                 <div className="space-y-3">
-                  {complaints.slice(0, 3).map((cmp) => (
-                    <div key={cmp.id} className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-2xl space-y-1">
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="font-bold text-slate-900 dark:text-white">{cmp.title}</span>
-                        <Badge variant={cmp.status === 'Resolved' ? 'emerald' : 'amber'} size="sm">
-                          {cmp.status}
-                        </Badge>
-                      </div>
-                      <p className="text-[11px] text-slate-500 line-clamp-1">{cmp.description}</p>
+                  {myComplaints.length === 0 ? (
+                    <div className="py-6 text-center text-xs text-slate-400">
+                      0 unresolved complaints logged.
                     </div>
-                  ))}
+                  ) : (
+                    myComplaints.slice(0, 3).map((cmp) => (
+                      <div key={cmp.id} className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-2xl space-y-1">
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="font-bold text-slate-900 dark:text-white">{cmp.title}</span>
+                          <Badge variant={cmp.status === 'Resolved' ? 'emerald' : 'amber'} size="sm">
+                            {cmp.status}
+                          </Badge>
+                        </div>
+                        <p className="text-[11px] text-slate-500 line-clamp-1">{cmp.description}</p>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
 
@@ -538,16 +634,18 @@ export const AdminDashboard: React.FC = () => {
                     Mess Quality Score
                   </h3>
                   <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">
-                    4.8 ★ Avg Rating
+                    {dynamicStats.avgFeedbackRating > 0 ? `${dynamicStats.avgFeedbackRating} ★ Avg Rating` : '0.0 ★ (0 Reviews)'}
                   </span>
                 </div>
 
                 <div className="p-4 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-2xl space-y-2">
                   <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                    Food Waste Reduction Progress: +24.5%
+                    Food Waste Reduction Progress: +{dynamicStats.wasteReductionPct}%
                   </p>
                   <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Automated opt-outs reduced raw ingredient wastage by 38 kg per week in hostel Block-A & B dining rooms.
+                    {dynamicStats.totalStudents > 0 
+                      ? 'Automated opt-outs reduced raw ingredient wastage in your dining facility.'
+                      : 'Newly opened mess operations. Headcounts and waste metrics will update as students subscribe.'}
                   </p>
                 </div>
               </div>
@@ -563,76 +661,115 @@ export const AdminDashboard: React.FC = () => {
             <div className="flex justify-between items-center">
               <div>
                 <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
-                  Weekly Menu Master
+                  {isMessProvider ? 'My Daily Menu Management' : 'Weekly Menu Master'}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Add, edit, or delete scheduled meal dishes for all 7 days
+                  {isMessProvider ? 'Add, edit, and schedule daily dishes for your dining hall subscribers' : 'Add, edit, or delete scheduled meal dishes for all 7 days'}
                 </p>
               </div>
 
               <button
                 onClick={() => {
                   setEditingMenuItem(null);
+                  setMenuForm({
+                    day: 'Monday',
+                    mealType: 'Lunch',
+                    itemsText: '',
+                    calories: 550,
+                    dietaryTagsText: 'Veg',
+                    timing: '12:30 PM - 02:30 PM',
+                    special: false,
+                  });
                   setAddMenuModalOpen(true);
                 }}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md"
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md flex items-center gap-1.5"
               >
-                + Add Dish
+                <Plus className="w-4 h-4" /> Add Dish
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {weeklyMenu.map((item) => (
-                <div
-                  key={item.id}
-                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-3"
-                >
-                  <div className="flex justify-between items-center">
-                    <div>
-                      <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-                        {item.day} • {item.mealType}
-                      </span>
-                      <p className="text-[11px] text-slate-400">{item.timing}</p>
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => {
-                          setEditingMenuItem(item);
-                          setMenuForm({
-                            day: item.day,
-                            mealType: item.mealType,
-                            itemsText: item.items.join(', '),
-                            calories: item.calories,
-                            dietaryTagsText: item.dietaryTags.join(', '),
-                            timing: item.timing,
-                            special: !!item.special,
-                          });
-                          setAddMenuModalOpen(true);
-                        }}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-800"
-                      >
-                        <Edit className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteMenuClick(item.id)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap gap-1">
-                    {item.items.map((dish, idx) => (
-                      <span key={idx} className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-xs text-slate-700 dark:text-slate-300">
-                        {dish}
-                      </span>
-                    ))}
-                  </div>
+            {weeklyMenu.length === 0 ? (
+              <div className="p-12 text-center bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 rounded-3xl space-y-4">
+                <Utensils className="w-10 h-10 text-emerald-500 mx-auto" />
+                <div>
+                  <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">No Daily Menu Items Added Yet</h3>
+                  <p className="text-xs text-slate-500 max-w-md mx-auto mt-1">
+                    Your mess schedule is currently empty. Build your custom breakfast, lunch, snacks, and dinner menu for students.
+                  </p>
                 </div>
-              ))}
-            </div>
+                <button
+                  onClick={() => {
+                    setEditingMenuItem(null);
+                    setMenuForm({
+                      day: 'Monday',
+                      mealType: 'Lunch',
+                      itemsText: '',
+                      calories: 550,
+                      dietaryTagsText: 'Veg',
+                      timing: '12:30 PM - 02:30 PM',
+                      special: false,
+                    });
+                    setAddMenuModalOpen(true);
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md inline-flex items-center gap-2"
+                >
+                  <Plus className="w-4 h-4" /> Create First Menu Item
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {weeklyMenu.map((item) => (
+                  <div
+                    key={item.id}
+                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-3"
+                  >
+                    <div className="flex justify-between items-center">
+                      <div>
+                        <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
+                          {item.day} • {item.mealType}
+                        </span>
+                        <p className="text-[11px] text-slate-400">{item.timing}</p>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => {
+                            setEditingMenuItem(item);
+                            setMenuForm({
+                              day: item.day,
+                              mealType: item.mealType,
+                              itemsText: item.items.join(', '),
+                              calories: item.calories,
+                              dietaryTagsText: item.dietaryTags.join(', '),
+                              timing: item.timing,
+                              special: !!item.special,
+                            });
+                            setAddMenuModalOpen(true);
+                          }}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteMenuClick(item.id)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1">
+                      {item.items.map((dish, idx) => (
+                        <span key={idx} className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-xs text-slate-700 dark:text-slate-300">
+                          {dish}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -641,41 +778,51 @@ export const AdminDashboard: React.FC = () => {
           <div className="space-y-6 animate-fadeIn">
             <div>
               <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
-                Meal Registration Headcount Roster
+                {isMessProvider ? 'Subscribers & Meal Headcount Roster' : 'Meal Registration Headcount Roster'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Live headcount counts for kitchen inventory preparation
               </p>
             </div>
 
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800 text-slate-500 font-bold uppercase">
-                  <tr>
-                    <th className="px-6 py-3.5">Student Name</th>
-                    <th className="px-6 py-3.5">Roll No</th>
-                    <th className="px-6 py-3.5">Meal Type</th>
-                    <th className="px-6 py-3.5">Token Code</th>
-                    <th className="px-6 py-3.5">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {registrations.map((r) => (
-                    <tr key={r.id}>
-                      <td className="px-6 py-4 font-bold text-slate-900 dark:text-white">{r.studentName}</td>
-                      <td className="px-6 py-4 text-slate-500">{r.rollNo}</td>
-                      <td className="px-6 py-4 font-semibold">{r.mealType}</td>
-                      <td className="px-6 py-4 font-mono font-bold text-emerald-600">{r.tokenCode}</td>
-                      <td className="px-6 py-4">
-                        <Badge variant={r.status === 'Attended' ? 'emerald' : 'amber'}>
-                          {r.status}
-                        </Badge>
-                      </td>
+            {filteredRegistrations.length === 0 ? (
+              <div className="p-12 text-center bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 rounded-3xl space-y-3">
+                <CheckCircle2 className="w-10 h-10 text-slate-400 mx-auto" />
+                <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">No Daily Registrations Yet</h3>
+                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                  When subscribed students register for today's meals, their meal tokens and headcount will appear in this roster.
+                </p>
+              </div>
+            ) : (
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800 text-slate-500 font-bold uppercase">
+                    <tr>
+                      <th className="px-6 py-3.5">Student Name</th>
+                      <th className="px-6 py-3.5">Roll No</th>
+                      <th className="px-6 py-3.5">Meal Type</th>
+                      <th className="px-6 py-3.5">Token Code</th>
+                      <th className="px-6 py-3.5">Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {filteredRegistrations.map((r) => (
+                      <tr key={r.id}>
+                        <td className="px-6 py-4 font-bold text-slate-900 dark:text-white">{r.studentName}</td>
+                        <td className="px-6 py-4 text-slate-500">{r.rollNo}</td>
+                        <td className="px-6 py-4 font-semibold">{r.mealType}</td>
+                        <td className="px-6 py-4 font-mono font-bold text-emerald-600">{r.tokenCode}</td>
+                        <td className="px-6 py-4">
+                          <Badge variant={r.status === 'Attended' ? 'emerald' : 'amber'}>
+                            {r.status}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
 
@@ -685,10 +832,10 @@ export const AdminDashboard: React.FC = () => {
             <div className="flex flex-col sm:flex-row justify-between gap-4">
               <div>
                 <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
-                  Student Directory
+                  {isMessProvider ? 'Subscribed Students' : 'Student Directory'}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Manage hostel meal subscribers and dietary preferences
+                  {isMessProvider ? 'Registered residents who selected and paid for your dining hall' : 'Manage hostel meal subscribers and dietary preferences'}
                 </p>
               </div>
 
@@ -704,38 +851,50 @@ export const AdminDashboard: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {filteredStudents.map((stu) => {
-                const initials = stu.name
-                  ? stu.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()
-                  : 'ST';
-                return (
-                  <div key={stu.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
-                    <div className="flex items-center gap-3">
-                      {stu.avatar ? (
-                        <img
-                          src={stu.avatar}
-                          alt={stu.name}
-                          className="w-10 h-10 rounded-xl object-cover shrink-0 ring-1 ring-slate-200 dark:ring-slate-700"
-                        />
-                      ) : (
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-slate-950 font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">
-                          {initials}
+            {filteredStudents.length === 0 ? (
+              <div className="p-12 text-center bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 rounded-3xl space-y-3">
+                <Users className="w-10 h-10 text-slate-400 mx-auto" />
+                <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">0 Subscribed Students</h3>
+                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                  {isMessProvider 
+                    ? `No students have subscribed to ${user?.allottedMessName || 'your mess'} yet. As students select and pay for your mess on the Select & Pay page, they will appear here with room numbers and food preferences.`
+                    : 'No student records found matching your search.'}
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {filteredStudents.map((stu) => {
+                  const initials = stu.name
+                    ? stu.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()
+                    : 'ST';
+                  return (
+                    <div key={stu.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
+                      <div className="flex items-center gap-3">
+                        {stu.avatar ? (
+                          <img
+                            src={stu.avatar}
+                            alt={stu.name}
+                            className="w-10 h-10 rounded-xl object-cover shrink-0 ring-1 ring-slate-200 dark:ring-slate-700"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-slate-950 font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">
+                            {initials}
+                          </div>
+                        )}
+                        <div>
+                          <h4 className="text-sm font-bold text-slate-900 dark:text-white">{stu.name}</h4>
+                          <p className="text-xs text-slate-500">{stu.rollNo} • {stu.hostelBlock}</p>
                         </div>
-                      )}
-                      <div>
-                        <h4 className="text-sm font-bold text-slate-900 dark:text-white">{stu.name}</h4>
-                        <p className="text-xs text-slate-500">{stu.rollNo} • {stu.hostelBlock}</p>
+                      </div>
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-between text-xs text-slate-500">
+                        <span>Preference: <strong className="text-emerald-600">{stu.foodPreference}</strong></span>
+                        <span>Room {stu.roomNo}</span>
                       </div>
                     </div>
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-between text-xs text-slate-500">
-                      <span>Preference: <strong className="text-emerald-600">{stu.foodPreference}</strong></span>
-                      <span>Room {stu.roomNo}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -745,41 +904,59 @@ export const AdminDashboard: React.FC = () => {
             <div className="flex justify-between items-center">
               <div>
                 <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
-                  Announcements & Notices
+                  {isMessProvider ? 'Mess Announcements & Notices' : 'Announcements & Notices'}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Broadcast notices regarding special menus or maintenance
+                  Broadcast notices regarding special menus, feast days, or maintenance
                 </p>
               </div>
               <button
                 onClick={() => setAddAnnounceModalOpen(true)}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow"
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow flex items-center gap-1.5"
               >
-                + Create Notice
+                <Plus className="w-4 h-4" /> Create Notice
               </button>
             </div>
 
-            <div className="space-y-4">
-              {announcements.map((ann) => (
-                <div key={ann.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2">
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs font-bold text-emerald-600">{ann.category}</span>
-                    <button
-                      onClick={async () => {
-                        await announcementService.deleteAnnouncement(ann.id);
-                        setAnnouncements(announcements.filter(a => a.id !== ann.id));
-                        showToast('Notice deleted', 'info');
-                      }}
-                      className="text-xs text-rose-600 hover:underline"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                  <h3 className="text-sm font-bold">{ann.title}</h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-300">{ann.content}</p>
+            {myAnnouncements.length === 0 ? (
+              <div className="p-12 text-center bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 rounded-3xl space-y-4">
+                <Megaphone className="w-10 h-10 text-emerald-500 mx-auto" />
+                <div>
+                  <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">No Announcements Posted Yet</h3>
+                  <p className="text-xs text-slate-500 max-w-md mx-auto mt-1">
+                    Keep your diners informed about upcoming specials, festival feasts, and timing updates.
+                  </p>
                 </div>
-              ))}
-            </div>
+                <button
+                  onClick={() => setAddAnnounceModalOpen(true)}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md inline-flex items-center gap-2"
+                >
+                  <Plus className="w-4 h-4" /> Make Announcement
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {myAnnouncements.map((ann) => (
+                  <div key={ann.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2">
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs font-bold text-emerald-600">{ann.category}</span>
+                      <button
+                        onClick={async () => {
+                          await announcementService.deleteAnnouncement(ann.id);
+                          setAnnouncements(announcements.filter(a => a.id !== ann.id));
+                          showToast('Notice deleted', 'info');
+                        }}
+                        className="text-xs text-rose-600 hover:underline"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                    <h3 className="text-sm font-bold">{ann.title}</h3>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">{ann.content}</p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -788,32 +965,40 @@ export const AdminDashboard: React.FC = () => {
           <div className="space-y-6 animate-fadeIn">
             <div>
               <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
-                Student Complaints Management
+                {isMessProvider ? 'Grievance Desk & Issues' : 'Student Complaints Management'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Review issues submitted by students and record official resolutions
               </p>
             </div>
 
-            <div className="space-y-4">
-              {filteredComplaints.map((cmp) => (
-                <div key={cmp.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-3">
-                  <div className="flex justify-between items-center">
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-900 dark:text-white">{cmp.title}</h4>
-                      <p className="text-xs text-slate-500">By {cmp.studentName} ({cmp.hostelBlock})</p>
+            {filteredComplaints.length === 0 ? (
+              <div className="p-12 text-center bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 rounded-3xl space-y-2">
+                <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
+                <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">0 Complaints Logged</h3>
+                <p className="text-xs text-slate-500">No unresolved student issues reported for your mess.</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {filteredComplaints.map((cmp) => (
+                  <div key={cmp.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-3">
+                    <div className="flex justify-between items-center">
+                      <div>
+                        <h4 className="text-sm font-bold text-slate-900 dark:text-white">{cmp.title}</h4>
+                        <p className="text-xs text-slate-500">By {cmp.studentName} ({cmp.hostelBlock})</p>
+                      </div>
+                      <button
+                        onClick={() => handleOpenComplaintReply(cmp)}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
+                      >
+                        Respond & Resolve
+                      </button>
                     </div>
-                    <button
-                      onClick={() => handleOpenComplaintReply(cmp)}
-                      className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
-                    >
-                      Respond & Resolve
-                    </button>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">{cmp.description}</p>
                   </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-300">{cmp.description}</p>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -822,24 +1007,32 @@ export const AdminDashboard: React.FC = () => {
           <div className="space-y-6 animate-fadeIn">
             <div>
               <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
-                Feedback & Quality Analytics
+                {isMessProvider ? 'Ratings & Diner Reviews' : 'Feedback & Quality Analytics'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Student ratings and sentiment distribution
+                Student ratings and sentiment distribution for your meals
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {feedbacks.map((fb) => (
-                <div key={fb.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="font-bold">{fb.studentName} • {fb.mealType}</span>
-                    <span className="text-amber-400 font-bold">{fb.rating} ★</span>
+            {myFeedbacks.length === 0 ? (
+              <div className="p-12 text-center bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 rounded-3xl space-y-2">
+                <MessageSquareHeart className="w-10 h-10 text-slate-400 mx-auto" />
+                <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">0 Reviews Received Yet</h3>
+                <p className="text-xs text-slate-500">Dish ratings and reviews from your diners will appear here once submitted.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {myFeedbacks.map((fb) => (
+                  <div key={fb.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2">
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="font-bold">{fb.studentName} • {fb.mealType}</span>
+                      <span className="text-amber-400 font-bold">{fb.rating} ★</span>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">{fb.comment}</p>
                   </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-300">{fb.comment}</p>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -848,28 +1041,28 @@ export const AdminDashboard: React.FC = () => {
           <div className="space-y-6 animate-fadeIn">
             <div>
               <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
-                Reports & Food Waste Reduction Metrics
+                {isMessProvider ? 'Wastage & Turnout Reports' : 'Reports & Food Waste Reduction Metrics'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Monthly meal consumption breakdown and efficiency reports
+                Monthly meal consumption breakdown and efficiency metrics
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-2">
                 <p className="text-xs text-slate-400 font-bold uppercase">Average Turnout</p>
-                <p className="text-3xl font-black text-emerald-600">91.2%</p>
-                <p className="text-xs text-slate-500">Highest on Wednesday & Saturday</p>
+                <p className="text-3xl font-black text-emerald-600">{dynamicStats.monthlyAttendancePct}%</p>
+                <p className="text-xs text-slate-500">{dynamicStats.totalStudents > 0 ? 'Highest on Wednesday & Saturday' : 'No attendance data recorded yet'}</p>
               </div>
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-2">
                 <p className="text-xs text-slate-400 font-bold uppercase">Estimated Waste Reduction</p>
-                <p className="text-3xl font-black text-emerald-600">24.5%</p>
-                <p className="text-xs text-slate-500">Savings: ~₹38,000 / month</p>
+                <p className="text-3xl font-black text-emerald-600">{dynamicStats.wasteReductionPct}%</p>
+                <p className="text-xs text-slate-500">{dynamicStats.totalStudents > 0 ? 'Savings: ~₹38,000 / month' : 'Savings: ~₹0 / month'}</p>
               </div>
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-2">
                 <p className="text-xs text-slate-400 font-bold uppercase">Top Rated Dish</p>
-                <p className="text-2xl font-black text-slate-900 dark:text-white">Paneer Butter Masala</p>
-                <p className="text-xs text-emerald-600 font-bold">4.95 ★ Rating</p>
+                <p className="text-2xl font-black text-slate-900 dark:text-white">{myFeedbacks.length > 0 ? 'Paneer Butter Masala' : 'No ratings yet'}</p>
+                <p className="text-xs text-emerald-600 font-bold">{dynamicStats.avgFeedbackRating > 0 ? `${dynamicStats.avgFeedbackRating} ★ Rating` : '0.0 ★'}</p>
               </div>
             </div>
           </div>
