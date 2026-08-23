@@ -54,7 +54,7 @@ export default function App() {
                   <Route
                     path="/admin-dashboard"
                     element={
-                      <ProtectedRoute allowedRole="admin">
+                      <ProtectedRoute allowedRoles={['admin', 'mess_provider']}>
                         <AdminDashboard />
                       </ProtectedRoute>
                     }

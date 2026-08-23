@@ -2,13 +2,15 @@ import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { LoadingSpinner } from './ui/LoadingSpinner';
+import { UserRole } from '../types';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
-  allowedRole?: 'student' | 'admin';
+  allowedRole?: UserRole;
+  allowedRoles?: UserRole[];
 }
 
-export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowedRole }) => {
+export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowedRole, allowedRoles }) => {
   const { isAuthenticated, user, isLoading } = useAuth();
 
   if (isLoading) {
@@ -23,9 +25,12 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowe
     return <Navigate to="/login" replace />;
   }
 
-  // Admin lock & role protection
-  if (allowedRole && user.role !== allowedRole) {
-    const redirectPath = user.role === 'admin' ? '/admin-dashboard' : '/student-dashboard';
+  const validRoles = allowedRoles || (allowedRole ? [allowedRole] : undefined);
+
+  if (validRoles && !validRoles.includes(user.role)) {
+    const redirectPath = (user.role === 'admin' || user.role === 'mess_provider') 
+      ? '/admin-dashboard' 
+      : '/student-dashboard';
     return <Navigate to={redirectPath} replace />;
   }
 

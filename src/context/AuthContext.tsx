@@ -98,12 +98,48 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(data.user);
       localStorage.setItem('messmate_user', JSON.stringify(data.user));
       localStorage.setItem('messmate_token', data.token);
+      
+      // Keep registered users array in sync
+      const localUsers: User[] = JSON.parse(localStorage.getItem('messmate_registered_users') || '[]');
+      const filtered = localUsers.filter(u => u.email.toLowerCase() !== data.user.email.toLowerCase());
+      localStorage.setItem('messmate_registered_users', JSON.stringify([data.user, ...filtered]));
     } catch (err: any) {
-      // If server login failed, check if demo credentials match
+      // Check if user was previously registered in local storage
+      const localUsers: User[] = JSON.parse(localStorage.getItem('messmate_registered_users') || '[]');
+      const matchedUser = localUsers.find(u => u.email.toLowerCase() === email.toLowerCase());
+
+      if (matchedUser) {
+        setUser(matchedUser);
+        localStorage.setItem('messmate_user', JSON.stringify(matchedUser));
+        localStorage.setItem('messmate_token', matchedUser.token || `token_${Date.now()}`);
+        return;
+      }
+
+      // If server login failed, check demo credentials
       if (email.toLowerCase().includes('admin')) {
         setUser(DEMO_ADMIN);
         localStorage.setItem('messmate_user', JSON.stringify(DEMO_ADMIN));
         localStorage.setItem('messmate_token', DEMO_ADMIN.token || 'mock_token');
+      } else if (email.toLowerCase().includes('provider') || email.toLowerCase().includes('mess') || email.toLowerCase().includes('owner')) {
+        const cleanName = email.split('@')[0].replace(/[._-]/g, ' ');
+        const formattedName = cleanName.charAt(0).toUpperCase() + cleanName.slice(1);
+        const newProviderUser: User = {
+          id: 'usr_prov_' + Date.now(),
+          name: formattedName + ' (Manager)',
+          email: email,
+          role: 'mess_provider',
+          hostelBlock: 'Pavilion Mess-A',
+          roomNo: 'M-101',
+          allottedMessId: 'mess_' + Date.now(),
+          allottedMessName: formattedName + ' Campus Mess',
+          phone: '+91 98000 00000',
+          token: 'token_' + Date.now(),
+          subscriptionStatus: 'Active',
+          paymentHistory: [],
+        };
+        setUser(newProviderUser);
+        localStorage.setItem('messmate_user', JSON.stringify(newProviderUser));
+        localStorage.setItem('messmate_token', newProviderUser.token!);
       } else {
         const cleanName = email.split('@')[0].replace(/[._-]/g, ' ');
         const formattedName = cleanName.charAt(0).toUpperCase() + cleanName.slice(1);
@@ -130,18 +166,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const register = async (userData: Partial<User> & { password: string }) => {
+  const register = async (userData: Partial<User> & { password: string; messName?: string }) => {
     setIsLoading(true);
     try {
       const data = await authService.register(userData);
-      setUser(data.user);
-      localStorage.setItem('messmate_user', JSON.stringify(data.user));
+      const userToSave: User = {
+        ...data.user,
+        role: userData.role || data.user.role || 'student',
+        allottedMessName: userData.messName || data.user.allottedMessName,
+      };
+      setUser(userToSave);
+      localStorage.setItem('messmate_user', JSON.stringify(userToSave));
       localStorage.setItem('messmate_token', data.token);
+
+      const localUsers: User[] = JSON.parse(localStorage.getItem('messmate_registered_users') || '[]');
+      const filtered = localUsers.filter(u => u.email.toLowerCase() !== userToSave.email.toLowerCase());
+      localStorage.setItem('messmate_registered_users', JSON.stringify([userToSave, ...filtered]));
     } catch {
+      const isProv = userData.role === 'mess_provider' || userData.role === 'admin';
+      const messId = isProv ? `mess_${Date.now()}` : undefined;
+      const messNameFinal = userData.messName || (isProv ? `${userData.name || 'New'}'s Mess` : undefined);
+
       const newUser: User = {
         id: 'usr_' + Date.now(),
-        name: userData.name || userData.email?.split('@')[0] || 'New Student',
-        email: userData.email || 'student@messmate.com',
+        name: userData.name || userData.email?.split('@')[0] || 'User',
+        email: userData.email || 'user@messmate.com',
         role: userData.role || 'student',
         hostelBlock: userData.hostelBlock || 'Block-A',
         roomNo: userData.roomNo || 'A-101',
@@ -149,13 +198,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         foodPreference: userData.foodPreference || 'Veg',
         phone: userData.phone || '+91 99000 11223',
         avatar: userData.avatar || '',
-        token: 'mock_token_' + Date.now(),
+        allottedMessId: messId,
+        allottedMessName: messNameFinal,
+        token: 'token_' + Date.now(),
         subscriptionStatus: 'None',
         paymentHistory: [],
       };
       setUser(newUser);
       localStorage.setItem('messmate_user', JSON.stringify(newUser));
       localStorage.setItem('messmate_token', newUser.token!);
+
+      const localUsers: User[] = JSON.parse(localStorage.getItem('messmate_registered_users') || '[]');
+      const filtered = localUsers.filter(u => u.email.toLowerCase() !== newUser.email.toLowerCase());
+      localStorage.setItem('messmate_registered_users', JSON.stringify([newUser, ...filtered]));
     } finally {
       setIsLoading(false);
     }

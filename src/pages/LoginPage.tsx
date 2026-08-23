@@ -22,7 +22,8 @@ export const LoginPage: React.FC = () => {
     try {
       await login(email, password);
       showToast('Successfully logged in!', 'success');
-      if (email.includes('admin')) {
+      const currentUser = JSON.parse(localStorage.getItem('messmate_user') || 'null');
+      if (currentUser?.role === 'admin' || currentUser?.role === 'mess_provider' || email.toLowerCase().includes('admin') || email.toLowerCase().includes('provider') || email.toLowerCase().includes('mess')) {
         navigate('/admin-dashboard');
       } else {
         navigate('/student-dashboard');
@@ -35,8 +36,10 @@ export const LoginPage: React.FC = () => {
   const handleDemoLogin = async (demoEmail: string) => {
     try {
       await login(demoEmail, 'password123');
-      showToast(`Logged in as ${demoEmail.includes('admin') ? 'Mess Admin' : 'Student'}`, 'success');
-      if (demoEmail.includes('admin')) {
+      const currentUser = JSON.parse(localStorage.getItem('messmate_user') || 'null');
+      const isManagement = currentUser?.role === 'admin' || currentUser?.role === 'mess_provider' || demoEmail.includes('admin');
+      showToast(`Logged in as ${isManagement ? 'Mess Management' : 'Student'}`, 'success');
+      if (isManagement) {
         navigate('/admin-dashboard');
       } else {
         navigate('/student-dashboard');

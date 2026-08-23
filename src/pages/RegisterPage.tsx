@@ -148,8 +148,8 @@ export const RegisterPage: React.FC = () => {
       });
 
       if (formData.role === 'mess_provider') {
-        showToast(`Mess "${formData.messName || 'Your Mess'}" Registered! Your card is now LIVE on Select & Pay Mess page.`, 'success');
-        navigate('/select-mess');
+        showToast(`Mess "${formData.messName || 'Your Mess'}" Registered! Welcome to your Mess Management Portal.`, 'success');
+        navigate('/admin-dashboard');
       } else if (formData.role === 'admin') {
         showToast('Admin account registered successfully!', 'success');
         navigate('/admin-dashboard');

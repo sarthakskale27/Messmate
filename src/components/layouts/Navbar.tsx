@@ -29,10 +29,15 @@ export const Navbar: React.FC = () => {
     navigate('/login');
   };
 
+  const isManagement = user?.role === 'admin' || user?.role === 'mess_provider';
+
   const navLinks = [
     { name: 'Home', path: '/' },
-    { name: 'Select & Pay Mess', path: '/select-mess' },
-    { name: 'Dashboard', path: user?.role === 'admin' ? '/admin-dashboard' : '/student-dashboard' },
+    ...(!isManagement ? [{ name: 'Select & Pay Mess', path: '/select-mess' }] : []),
+    { 
+      name: isManagement ? (user?.role === 'mess_provider' ? 'Mess Management' : 'Admin Panel') : 'Dashboard', 
+      path: isManagement ? '/admin-dashboard' : '/student-dashboard' 
+    },
     { name: 'About', path: '/about' },
     { name: 'Contact', path: '/contact' },
   ];
@@ -137,12 +142,12 @@ export const Navbar: React.FC = () => {
                     </Link>
 
                     <Link
-                      to={user.role === 'admin' ? '/admin-dashboard' : '/student-dashboard'}
+                      to={isManagement ? '/admin-dashboard' : '/student-dashboard'}
                       onClick={() => setProfileDropdownOpen(false)}
                       className="flex items-center gap-2.5 px-4 py-2.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-900 hover:text-emerald-400 transition-colors"
                     >
                       <Sparkles className="w-4 h-4 text-emerald-400" />
-                      Dashboard
+                      {isManagement ? (user.role === 'mess_provider' ? 'Mess Management' : 'Admin Panel') : 'Dashboard'}
                     </Link>
 
                     <button

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Sidebar } from '../components/layouts/Sidebar';
 import { useToast } from '../context/ToastContext';
+import { useAuth } from '../context/AuthContext';
 import { 
   menuService, 
   mealService, 
@@ -57,6 +58,8 @@ import {
 } from 'lucide-react';
 
 export const AdminDashboard: React.FC = () => {
+  const { user } = useAuth();
+  const isMessProvider = user?.role === 'mess_provider';
   const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState('overview');
   const [loading, setLoading] = useState(false);
@@ -354,11 +357,47 @@ export const AdminDashboard: React.FC = () => {
     return c.status === complaintFilterStatus;
   });
 
+  const myMessList = isMessProvider
+    ? messProviders.filter(m => 
+        m.id === user?.allottedMessId || 
+        (user?.allottedMessName && m.name.toLowerCase() === user.allottedMessName.toLowerCase()) || 
+        (user?.name && m.contactPerson?.toLowerCase() === user.name.toLowerCase()) ||
+        (user?.email && m.id.includes(user.email.split('@')[0]))
+      )
+    : messProviders;
+
+  const fallbackMess: MessProvider = {
+    id: user?.allottedMessId || `mess_${user?.id || Date.now()}`,
+    name: user?.allottedMessName || (user?.name ? `${user.name}'s Mess` : 'My Registered Mess'),
+    providerCompany: `${user?.allottedMessName || user?.name || 'Campus'} Catering Services`,
+    location: user?.hostelBlock || 'Hostel Campus Pavilion',
+    cuisineType: 'Pure Veg Mess',
+    rating: 5.0,
+    reviewCount: 1,
+    monthlyFee: 3000,
+    quarterlyFee: 8500,
+    semesterFee: 13800,
+    capacity: 200,
+    activeSubscribers: 1,
+    contactPerson: user?.name || 'Manager',
+    contactPhone: user?.phone || '+91 98765 43210',
+    description: 'Hygienic campus dining with fresh daily meals and RO filtered water.',
+    todaysSpecial: ['Special Thali', 'Sweet Dish'],
+    tags: ['Hygienic Kitchen', 'RO UV Water', 'Quick QR Entry'],
+    features: ['QR Pass Entry', 'Hygienic Steam Kitchen', 'RO UV Water Filter'],
+    timings: { breakfast: '07:30 AM - 09:30 AM', lunch: '12:30 PM - 02:30 PM', snacks: '05:00 PM - 06:15 PM', dinner: '07:30 PM - 09:30 PM' },
+    image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&q=80&w=600',
+  };
+
+  const displayedMessProviders = isMessProvider 
+    ? (myMessList.length > 0 ? myMessList : (messProviders.length > 0 ? [messProviders[0]] : [fallbackMess]))
+    : messProviders;
+
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       
       {/* Sidebar Navigation */}
-      <Sidebar activeTab={activeTab} onTabChange={setActiveTab} role="admin" />
+      <Sidebar activeTab={activeTab} onTabChange={setActiveTab} role={user?.role || 'admin'} />
 
       {/* Main Admin Content */}
       <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6">
@@ -366,11 +405,22 @@ export const AdminDashboard: React.FC = () => {
         {/* Admin Title Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
           <div>
-            <h1 className="text-2xl font-black text-slate-900 dark:text-white">
-              Mess Administrative Dashboard
-            </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Hostel Dining Management & Quality Operations Control
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-black text-slate-900 dark:text-white">
+                {isMessProvider ? 'Mess Operations & Management' : 'Mess Administrative Dashboard'}
+              </h1>
+              {isMessProvider && (
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold uppercase">
+                  Mess Provider
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              {isMessProvider ? (
+                <>Managing: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{user?.allottedMessName || (user?.name ? `${user.name}'s Mess` : 'My Registered Mess')}</strong> • Daily Menu, Roster & Rates</>
+              ) : (
+                'Hostel Dining Management & Quality Operations Control'
+              )}
             </p>
           </div>
 
@@ -831,45 +881,50 @@ export const AdminDashboard: React.FC = () => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
               <div>
                 <h2 className="text-xl font-black text-slate-900 dark:text-white flex items-center gap-2">
-                  <Store className="w-5 h-5 text-emerald-600" /> Mess Cards & Partner Listings
+                  <Store className="w-5 h-5 text-emerald-600" /> 
+                  {isMessProvider ? 'My Mess Profile & Pricing Configuration' : 'Mess Cards & Partner Listings'}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Manage registered Mess Providers appearing on the "Select & Pay Mess" page
+                  {isMessProvider 
+                    ? 'Manage your dining hall pricing, meal plans, photos, and contact details shown live to students on the Select & Pay page.' 
+                    : 'Manage registered Mess Providers appearing on the "Select & Pay Mess" page'}
                 </p>
               </div>
 
-              <button
-                onClick={() => {
-                  setEditingMess(null);
-                  setMessForm({
-                    name: '',
-                    providerCompany: '',
-                    location: '',
-                    cuisineType: 'Pure Veg Mess',
-                    rating: 4.8,
-                    reviewCount: 20,
-                    monthlyFee: 3000,
-                    quarterlyFee: 8500,
-                    semesterFee: 13800,
-                    capacity: 200,
-                    currentOccupancy: 100,
-                    contactPerson: '',
-                    contactPhone: '',
-                    description: '',
-                    todaysSpecialText: 'Special Thali, Sweet Dish',
-                    tagsText: 'Hygienic Kitchen, Pure Veg',
-                    image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&q=80&w=600'
-                  });
-                  setMessModalOpen(true);
-                }}
-                className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md flex items-center gap-2"
-              >
-                <Plus className="w-4 h-4" /> Add New Mess Card
-              </button>
+              {!isMessProvider && (
+                <button
+                  onClick={() => {
+                    setEditingMess(null);
+                    setMessForm({
+                      name: '',
+                      providerCompany: '',
+                      location: '',
+                      cuisineType: 'Pure Veg Mess',
+                      rating: 4.8,
+                      reviewCount: 20,
+                      monthlyFee: 3000,
+                      quarterlyFee: 8500,
+                      semesterFee: 13800,
+                      capacity: 200,
+                      currentOccupancy: 100,
+                      contactPerson: '',
+                      contactPhone: '',
+                      description: '',
+                      todaysSpecialText: 'Special Thali, Sweet Dish',
+                      tagsText: 'Hygienic Kitchen, Pure Veg',
+                      image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&q=80&w=600'
+                    });
+                    setMessModalOpen(true);
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md flex items-center gap-2"
+                >
+                  <Plus className="w-4 h-4" /> Add New Mess Card
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {messProviders.map((m) => (
+              {displayedMessProviders.map((m) => (
                 <div key={m.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
                   <div>
                     <div className="relative h-40 w-full bg-slate-800">
@@ -907,7 +962,7 @@ export const AdminDashboard: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="p-4 pt-0 border-t border-slate-100 dark:border-slate-800 mt-2 flex items-center justify-between">
+                  <div className="p-4 pt-0 border-t border-slate-100 dark:border-slate-800 mt-2 flex items-center justify-between gap-2">
                     <button
                       onClick={() => {
                         setEditingMess(m);
@@ -922,27 +977,33 @@ export const AdminDashboard: React.FC = () => {
                           quarterlyFee: m.quarterlyFee,
                           semesterFee: m.semesterFee,
                           capacity: m.capacity,
-                          currentOccupancy: m.currentOccupancy,
+                          currentOccupancy: m.currentOccupancy || 0,
                           contactPerson: m.contactPerson,
                           contactPhone: m.contactPhone,
                           description: m.description,
-                          todaysSpecialText: m.todaysSpecial.join(', '),
-                          tagsText: m.tags.join(', '),
+                          todaysSpecialText: (m.todaysSpecial || []).join(', '),
+                          tagsText: (m.tags || []).join(', '),
                           image: m.image
                         });
                         setMessModalOpen(true);
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1"
+                      className={`py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all ${
+                        isMessProvider 
+                          ? 'w-full bg-emerald-600 hover:bg-emerald-700 text-white' 
+                          : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                      }`}
                     >
-                      <Edit className="w-3.5 h-3.5" /> Edit Card
+                      <Edit className="w-3.5 h-3.5" /> {isMessProvider ? '✏️ Edit My Mess Details & Pricing' : 'Edit Card'}
                     </button>
 
-                    <button
-                      onClick={() => handleDeleteMess(m.id)}
-                      className="px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-1"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" /> Remove
-                    </button>
+                    {!isMessProvider && (
+                      <button
+                        onClick={() => handleDeleteMess(m.id)}
+                        className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Remove
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

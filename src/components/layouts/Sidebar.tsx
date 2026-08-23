@@ -29,7 +29,7 @@ export interface SidebarItem {
 interface SidebarProps {
   activeTab: string;
   onTabChange: (tabId: string) => void;
-  role: 'student' | 'admin';
+  role: 'student' | 'admin' | 'mess_provider';
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, role }) => {
@@ -48,6 +48,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, role }
     { id: 'profile', label: 'My Student Profile', icon: <UserIcon className="w-4 h-4" /> },
   ];
 
+  const providerItems: SidebarItem[] = [
+    { id: 'overview', label: 'Mess Overview', icon: <BarChart3 className="w-4 h-4" /> },
+    { id: 'mess-cards', label: 'My Mess Profile & Pricing', icon: <Store className="w-4 h-4" /> },
+    { id: 'menu-manage', label: 'Daily Menu Management', icon: <Utensils className="w-4 h-4" /> },
+    { id: 'meal-roster', label: 'Subscribers & Meal Roster', icon: <CheckCircle2 className="w-4 h-4" /> },
+    { id: 'students', label: 'Subscribed Students', icon: <Users className="w-4 h-4" /> },
+    { id: 'announcements-manage', label: 'Mess Announcements', icon: <Megaphone className="w-4 h-4" /> },
+    { id: 'complaints-manage', label: 'Grievance Desk', icon: <AlertCircle className="w-4 h-4" /> },
+    { id: 'feedback-manage', label: 'Ratings & Reviews', icon: <MessageSquareHeart className="w-4 h-4" /> },
+    { id: 'reports', label: 'Wastage & Turnout Reports', icon: <FileSpreadsheet className="w-4 h-4" /> },
+    { id: 'settings', label: 'Dining Timings & Config', icon: <Settings className="w-4 h-4" /> },
+  ];
+
   const adminItems: SidebarItem[] = [
     { id: 'overview', label: 'Executive Overview', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'mess-cards', label: 'Mess Cards & Listings', icon: <Store className="w-4 h-4" /> },
@@ -61,7 +74,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, role }
     { id: 'settings', label: 'Mess Settings', icon: <Settings className="w-4 h-4" /> },
   ];
 
-  const items = role === 'admin' ? adminItems : studentItems;
+  const items = role === 'mess_provider' ? providerItems : (role === 'admin' ? adminItems : studentItems);
 
   return (
     <aside className="w-full lg:w-64 shrink-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 p-4 transition-colors">
@@ -71,7 +84,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, role }
             Current Workspace
           </span>
           <p className="text-xs font-bold text-slate-900 dark:text-white capitalize">
-            {role === 'admin' ? 'Mess Admin Control' : 'Student Portal'}
+            {role === 'mess_provider' ? 'Mess Provider Portal' : (role === 'admin' ? 'Warden Admin Control' : 'Student Portal')}
           </p>
         </div>
         <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
