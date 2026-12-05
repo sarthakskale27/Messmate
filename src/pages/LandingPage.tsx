@@ -674,7 +674,7 @@ export const LandingPage: React.FC = () => {
                     <Github className="w-4 h-4" />
                   </a>
                   <a
-                    href="https://www.linkedin.com/search/results/all/?keywords=Vivek%20Patil%20VIT%20Pune"
+                    href="https://www.linkedin.com/in/vdpatil/"
                     target="_blank"
                     rel="noreferrer"
                     className="p-2 rounded-xl bg-amber-950/40 hover:bg-amber-900/60 border border-amber-500/30 text-amber-400 hover:text-amber-200 transition-colors"
